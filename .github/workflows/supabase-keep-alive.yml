@@ -1,27 +1,64 @@
-# Supabase 무료 프로젝트 일시정지 방지 + 감시
-# - Vercel cron과 별도로, GitHub 서버에서 매일 한 번 토담 keep-alive를 부르고 Supabase 주소를 직접 확인한다.
-# - 실패하면 이 작업이 빨간 X로 끝나고 GitHub가 저장소 주인에게 메일을 보낸다 → 안건이 안 보이기 전에 알 수 있다.
-# - 2026-11-23: 프로젝트가 일시정지돼 주소(DNS)가 사라졌는데 Vercel 쪽 확인은 '정상'으로 나온 일이 있어 추가함.
+# Supabase 무료 프로젝트 일시정지 방지 + 자동 복구 + 감시
+# - 하루 두 번 GitHub 서버에서 실행 (Vercel cron과 별도).
+# - 1단계: Supabase 관리 API로 프로젝트 상태를 보고, 일시정지(INACTIVE)돼 있으면 자동으로 다시 켠다(restore).
+#          → 저장소 Settings > Secrets > Actions 의 SUPABASE_ACCESS_TOKEN 이 있어야 동작. 없으면 이 단계는 건너뜀.
+# - 2단계: Supabase 주소와 토담 keep-alive(DB 실제 조회)를 확인 — 이 조회 자체가 '활동'이 되어 정지를 늦춘다.
+# - 끝까지 복구가 안 되면 빨간 X로 끝나고 GitHub가 메일을 보낸다.
+# - 2026-11-23: 프로젝트가 일시정지돼 안건이 0건으로 보였던 일 이후 추가함.
 name: Supabase keep-alive
 
 on:
   schedule:
     - cron: "17 21 * * *" # 매일 06:17 (한국 시간)
+    - cron: "17 9 * * *"  # 매일 18:17 (한국 시간)
   workflow_dispatch: {}
+
+env:
+  PROJECT_REF: zwnkhtjycbcmapzmssjq
 
 jobs:
   ping:
     runs-on: ubuntu-latest
     steps:
+      - name: 일시정지돼 있으면 자동으로 다시 켜기
+        env:
+          TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "SUPABASE_ACCESS_TOKEN 이 없어 자동 복구는 건너뜀"
+            exit 0
+          fi
+          api="https://api.supabase.com/v1/projects/$PROJECT_REF"
+          status() { curl -sS --max-time 30 -H "Authorization: Bearer $TOKEN" "$api" | jq -r '.status // "UNKNOWN"'; }
+
+          s=$(status); echo "현재 상태: $s"
+          if [ "$s" = "INACTIVE" ]; then
+            echo "일시정지 상태 → 다시 켜기 요청"
+            curl -sS --fail-with-body --max-time 60 -X POST -H "Authorization: Bearer $TOKEN" "$api/restore"
+            echo "### Supabase 프로젝트가 일시정지돼 있어 자동으로 다시 켰어요 ($(date -u +%FT%TZ))" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          # 켜지는 중이면 최대 15분 기다린다.
+          for i in $(seq 1 30); do
+            s=$(status); echo "상태: $s"
+            [ "$s" = "ACTIVE_HEALTHY" ] && exit 0
+            case "$s" in RESTORING|COMING_UP|RESTARTING|UNKNOWN|ACTIVE_UNHEALTHY) sleep 30 ;; *) echo "예상 밖 상태: $s"; exit 1 ;; esac
+          done
+          echo "15분 안에 정상 상태가 되지 않음"; exit 1
+
       - name: Supabase 주소가 살아 있는지 (일시정지되면 주소가 사라짐)
         run: |
-          # 키 없이 부르면 401이 정상. 주소를 못 찾거나 연결이 안 되면 curl이 실패한다.
-          code=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 30 https://zwnkhtjycbcmapzmssjq.supabase.co/rest/v1/)
-          echo "HTTP $code"
-          if [ "$code" = "000" ] || [ "$code" -ge 500 ]; then exit 1; fi
+          # 키 없이 부르면 401이 정상. 주소를 못 찾거나 연결이 안 되면 실패.
+          for i in 1 2 3 4 5 6; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 "https://$PROJECT_REF.supabase.co/rest/v1/" || true)
+            echo "HTTP $code"
+            if [ "$code" != "000" ] && [ "$code" -lt 500 ]; then exit 0; fi
+            sleep 30
+          done
+          exit 1
 
       - name: 토담 keep-alive (DB에 실제 조회)
         run: |
-          body=$(curl -sS --max-time 60 --retry 2 --retry-delay 20 https://todam.vercel.app/api/keep-alive)
+          body=$(curl -sS --max-time 60 --retry 3 --retry-delay 20 https://todam.vercel.app/api/keep-alive)
           echo "$body"
           echo "$body" | grep -q '"ok":true'
