@@ -1,0 +1,27 @@
+# Supabase 무료 프로젝트 일시정지 방지 + 감시
+# - Vercel cron과 별도로, GitHub 서버에서 매일 한 번 토담 keep-alive를 부르고 Supabase 주소를 직접 확인한다.
+# - 실패하면 이 작업이 빨간 X로 끝나고 GitHub가 저장소 주인에게 메일을 보낸다 → 안건이 안 보이기 전에 알 수 있다.
+# - 2026-11-23: 프로젝트가 일시정지돼 주소(DNS)가 사라졌는데 Vercel 쪽 확인은 '정상'으로 나온 일이 있어 추가함.
+name: Supabase keep-alive
+
+on:
+  schedule:
+    - cron: "17 21 * * *" # 매일 06:17 (한국 시간)
+  workflow_dispatch: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Supabase 주소가 살아 있는지 (일시정지되면 주소가 사라짐)
+        run: |
+          # 키 없이 부르면 401이 정상. 주소를 못 찾거나 연결이 안 되면 curl이 실패한다.
+          code=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 30 https://zwnkhtjycbcmapzmssjq.supabase.co/rest/v1/)
+          echo "HTTP $code"
+          if [ "$code" = "000" ] || [ "$code" -ge 500 ]; then exit 1; fi
+
+      - name: 토담 keep-alive (DB에 실제 조회)
+        run: |
+          body=$(curl -sS --max-time 60 --retry 2 --retry-delay 20 https://todam.vercel.app/api/keep-alive)
+          echo "$body"
+          echo "$body" | grep -q '"ok":true'
