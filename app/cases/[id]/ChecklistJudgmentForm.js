@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import HeadedTextEditor from "./HeadedTextEditor";
+import { loadSingleRow, findLatestRowId } from "@/lib/overviewRow";
 
 export default function ChecklistJudgmentForm({
   caseId,
@@ -29,15 +30,26 @@ export default function ChecklistJudgmentForm({
   // 내용으로 열려 있을 때, 그 탭에서 입력칸을 눌렀다 나오기만 해도 예전 내용으로 덮어써지던 문제 방지.
   const lastSaved = useRef(null);
 
+  const [error, setError] = useState("");
+  // 저장은 하나씩 차례로(첫 저장이 끝나기 전에 또 저장하면 행이 두 개 생겼다), 행 id는 ref로 최신 값을 읽는다.
+  const pending = useRef(Promise.resolve());
+  const rowIdRef = useRef(null);
+  const loadFailed = useRef(false);
+  const rowKey = { caseId, moduleNumber, category };
+
   useEffect(() => {
     async function load() {
-      const { data } = await supabase
-        .from("module_rows")
-        .select("*")
-        .eq("case_id", caseId)
-        .eq("module_number", moduleNumber)
-        .contains("row_data", { category })
-        .maybeSingle();
+      // 예전엔 maybeSingle()이라 행이 두 개 이상 생긴 안건(2026-12·15의 3.1·3.5)은 오류가 나서 빈 칸으로 보였다.
+      // 이제 모두 읽어 합치고 하나로 정리한다(lib/overviewRow.js).
+      const { rowId: id, data: rowData, error: loadError } = await loadSingleRow(supabase, rowKey);
+      if (loadError) {
+        loadFailed.current = true;
+        setError(`불러오지 못했어요: ${loadError.message} — 새로고침해 주세요. (빈 칸에 다시 쓰면 저장되지 않아요)`);
+        setLoading(false);
+        return;
+      }
+      rowIdRef.current = id;
+      const data = id ? { id, row_data: rowData } : null;
 
       if (data) {
         setRowId(data.id);
@@ -73,27 +85,46 @@ export default function ChecklistJudgmentForm({
     };
   }
 
-  async function save(overrides = {}) {
+  function save(overrides = {}) {
     const newData = buildData(overrides);
+    pending.current = pending.current.then(() => saveData(newData));
+    return pending.current;
+  }
+
+  // 예전엔 저장 실패를 무시해서 안 됐는데도 된 것처럼 보였다. 이제 실패하면 화면에 알린다.
+  async function saveData(newData) {
+    if (loadFailed.current) return;
     const snapshot = JSON.stringify(newData);
     if (snapshot === lastSaved.current) return;
     setSaving(true);
+    setError("");
+    const updated_at = new Date().toISOString();
+    let saveError;
 
-    if (rowId) {
-      await supabase
+    // 다른 탭 등에서 먼저 만든 행이 있으면 그걸 쓴다(새 행을 또 만들지 않게)
+    if (!rowIdRef.current) rowIdRef.current = await findLatestRowId(supabase, rowKey);
+
+    if (rowIdRef.current) {
+      ({ error: saveError } = await supabase
         .from("module_rows")
-        .update({ row_data: newData, updated_at: new Date().toISOString() })
-        .eq("id", rowId);
+        .update({ row_data: newData, updated_at })
+        .eq("id", rowIdRef.current));
     } else {
-      const { data } = await supabase
+      const { data, error: insertError } = await supabase
         .from("module_rows")
-        .insert([{ case_id: caseId, module_number: moduleNumber, row_order: 0, row_data: newData }])
+        .insert([{ case_id: caseId, module_number: moduleNumber, row_order: 0, row_data: newData, updated_at }])
         .select()
         .single();
-      if (data) setRowId(data.id);
+      saveError = insertError;
+      if (data) rowIdRef.current = data.id;
+    }
+    if (rowIdRef.current) setRowId(rowIdRef.current);
+    setSaving(false);
+    if (saveError) {
+      setError(`저장하지 못했어요: ${saveError.message} — 잠시 뒤 다시 시도해 주세요.`);
+      return;
     }
     lastSaved.current = snapshot;
-    setSaving(false);
   }
 
   // "AI 초안 작성" — 이 안건 자료로 초안을 받아 입력칸에 넣고 바로 저장한다. 이미 쓴 내용은 확인 후에만 바꾼다.
@@ -214,6 +245,11 @@ export default function ChecklistJudgmentForm({
       {saving && (
         <div style={{ fontSize: 14, color: "var(--color-text-muted)", marginTop: 6 }}>
           저장 중...
+        </div>
+      )}
+      {error && (
+        <div role="alert" style={{ fontSize: 14, color: "var(--color-badge-red-text)", marginTop: 6 }}>
+          {error}
         </div>
       )}
     </div>

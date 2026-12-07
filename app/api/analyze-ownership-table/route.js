@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { loadSingleRow, findLatestRowId } from "@/lib/overviewRow";
 
 export const maxDuration = 60;
 export const dynamic = "force-dynamic";
@@ -121,14 +122,9 @@ export async function POST(req) {
       });
     }
 
-    const { data: matchingRow } = await supabaseAdmin
-      .from("module_rows")
-      .select("row_data")
-      .eq("case_id", caseId)
-      .eq("module_number", 3)
-      .contains("row_data", { category: "party_matching" })
-      .maybeSingle();
-    const matchingText = matchingRow?.row_data?.text?.trim();
+    // 행이 겹쳐 여러 개여도 합쳐서 읽는다(lib/overviewRow.js)
+    const { data: matchingData } = await loadSingleRow(supabaseAdmin, { caseId, moduleNumber: 3, category: "party_matching" });
+    const matchingText = matchingData?.text?.trim();
 
     const prompt = matchingText
       ? `${PROMPT}
@@ -195,18 +191,13 @@ ${matchingText}
       doc_ids: usable.map((d) => d.id),
       analyzed_at: new Date().toISOString(),
     };
-    const { data: existing } = await supabaseAdmin
-      .from("module_rows")
-      .select("id")
-      .eq("case_id", caseId)
-      .eq("module_number", 3)
-      .contains("row_data", { category: "ownership_table_analysis" })
-      .maybeSingle();
-    if (existing) {
+    // 예전엔 maybeSingle()이라 행이 두 개면 오류 → 없다고 보고 또 만들었다. 가장 최근 행을 고친다.
+    const existingId = await findLatestRowId(supabaseAdmin, { caseId, moduleNumber: 3, category: "ownership_table_analysis" });
+    if (existingId) {
       await supabaseAdmin
         .from("module_rows")
         .update({ row_data: rowData, updated_at: new Date().toISOString() })
-        .eq("id", existing.id);
+        .eq("id", existingId);
     } else {
       await supabaseAdmin
         .from("module_rows")

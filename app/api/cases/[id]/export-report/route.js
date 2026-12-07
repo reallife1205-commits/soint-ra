@@ -5,7 +5,7 @@ import { buildReportHwpx } from "@/lib/hwpxReportBuilder";
 import { currentOwnerNames, isEmptyLeaseRow } from "@/lib/currentOwner";
 import { MAX_FIELD_PHOTOS, fieldPhotoCaption, sortFieldPhotos } from "@/lib/fieldPhotos";
 import { yearFromFileName } from "@/lib/photoYear";
-import { mergeOverviewData } from "@/lib/overviewRow";
+import { mergeOverviewData, mergeSingleRowData } from "@/lib/overviewRow";
 import {
   SITE_CONTAMINATION_CATEGORY,
   defaultSources,
@@ -62,8 +62,9 @@ async function fetchReferenceSoilData(lat, lon, radiusKm) {
     .filter((row) => row.distance <= radiusKm);
 }
 
+// 판단 양식 행이 겹쳐 여러 개여도 합쳐서 쓴다(오래된 → 최근 순서로 읽어 와야 함, lib/overviewRow.js)
 function judgmentByCategory(rowDataList, category) {
-  return rowDataList.find((d) => d.category === category) || null;
+  return mergeSingleRowData(rowDataList, category);
 }
 
 // category: 생략하면 카테고리 무관하게(현장사진처럼 photo_note를 자유 캡션으로 쓰는 경우),
@@ -163,7 +164,7 @@ async function fetchCaseData(caseId) {
     supabaseAdmin.from("module_rows").select("row_data").eq("case_id", caseId).eq("module_number", 0).order("updated_at", { ascending: true, nullsFirst: true }),
     supabaseAdmin.from("module_rows").select("row_data").eq("case_id", caseId).eq("module_number", 1).order("row_order", { ascending: true }), // 2.1 본문의 물질 순서를 표와 같게
     supabaseAdmin.from("module_rows").select("row_data").eq("case_id", caseId).eq("module_number", 2),
-    supabaseAdmin.from("module_rows").select("row_data").eq("case_id", caseId).eq("module_number", 3).order("row_order", { ascending: true }),
+    supabaseAdmin.from("module_rows").select("row_data").eq("case_id", caseId).eq("module_number", 3).order("row_order", { ascending: true }).order("updated_at", { ascending: true, nullsFirst: true }),
     supabaseAdmin.from("module_rows").select("row_data").eq("case_id", caseId).eq("module_number", 5),
     supabaseAdmin.from("field_surveys").select("*").eq("case_id", caseId).maybeSingle(),
     supabaseAdmin.from("module_rows").select("row_data").eq("case_id", caseId).eq("module_number", 8).order("updated_at", { ascending: false, nullsFirst: false }), // 행이 여러 개면 가장 최근 것

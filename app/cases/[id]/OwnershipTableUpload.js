@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
+import { loadSingleRow } from "@/lib/overviewRow";
 import { PasteZone, RenameButton, RenameInput, renameDocument, splitExt } from "./UploadHelpers";
 
 const CATEGORY = "ownership_table";
@@ -26,27 +27,16 @@ export default function OwnershipTableUpload({ caseId }) {
 
   useEffect(() => {
     async function loadMatching() {
-      const { data } = await supabase
-        .from("module_rows")
-        .select("*")
-        .eq("case_id", caseId)
-        .eq("module_number", MODULE_NUMBER)
-        .contains("row_data", { category: "party_matching" })
-        .maybeSingle();
-      if (data) {
-        setMatchingRowId(data.id);
-        setMatchingText(data.row_data?.text || "");
+      // 행이 겹쳐 여러 개여도 빈 칸이 되지 않게 합쳐서 읽는다(lib/overviewRow.js)
+      const { rowId, data } = await loadSingleRow(supabase, { caseId, moduleNumber: MODULE_NUMBER, category: "party_matching" });
+      if (rowId) {
+        setMatchingRowId(rowId);
+        setMatchingText(data?.text || "");
       }
     }
     async function loadAnalysis() {
-      const { data } = await supabase
-        .from("module_rows")
-        .select("row_data")
-        .eq("case_id", caseId)
-        .eq("module_number", MODULE_NUMBER)
-        .contains("row_data", { category: "ownership_table_analysis" })
-        .maybeSingle();
-      setAnalysis(data?.row_data || null);
+      const { data } = await loadSingleRow(supabase, { caseId, moduleNumber: MODULE_NUMBER, category: "ownership_table_analysis" });
+      setAnalysis(data || null);
     }
     loadMatching();
     loadAnalysis();

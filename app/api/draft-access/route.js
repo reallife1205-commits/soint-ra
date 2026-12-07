@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { ownerPeriodText, occupantPeriodText } from "@/lib/currentOwner";
-import { mergeOverviewData } from "@/lib/overviewRow";
+import { mergeOverviewData, mergeSingleRowData } from "@/lib/overviewRow";
 
 export const maxDuration = 60;
 export const dynamic = "force-dynamic";
@@ -122,7 +122,7 @@ export async function POST(req) {
       supabaseAdmin.from("cases").select("*").eq("id", caseId).single(),
       supabaseAdmin.from("module_rows").select("row_data").eq("case_id", caseId).eq("module_number", 0).order("updated_at", { ascending: true, nullsFirst: true }),
       supabaseAdmin.from("module_rows").select("row_data").eq("case_id", caseId).eq("module_number", 1),
-      supabaseAdmin.from("module_rows").select("row_data").eq("case_id", caseId).eq("module_number", 3),
+      supabaseAdmin.from("module_rows").select("row_data").eq("case_id", caseId).eq("module_number", 3).order("updated_at", { ascending: true, nullsFirst: true }),
       supabaseAdmin.from("module_rows").select("row_data").eq("case_id", caseId).eq("module_number", 5),
       supabaseAdmin.from("documents").select("file_name, file_path, photo_year, photo_note").eq("case_id", caseId).eq("module_number", 4),
       supabaseAdmin.from("timeline_analyses").select("content").eq("case_id", caseId).maybeSingle(),
@@ -145,8 +145,8 @@ export async function POST(req) {
     const ownership = m3.filter((d) => d.category === "ownership");
     const lease = m3.filter((d) => d.category === "lease");
     const ownershipAnalysis = m3.find((d) => d.category === "ownership_table_analysis")?.text;
-    const ownershipSummary = m3.find((d) => d.category === "ownership_lease")?.summary;
-    const legalSummary = m3.find((d) => d.category === "legal")?.summary;
+    const ownershipSummary = mergeSingleRowData(m3, "ownership_lease")?.summary; // 겹친 행도 합쳐서
+    const legalSummary = mergeSingleRowData(m3, "legal")?.summary;
     const partyMatching = m3.find((d) => d.category === "party_matching")?.text;
     const factoryHistory = (m5Rows || []).map((r) => r.row_data).filter((d) => d.category === "factory_history_item");
     const aerialNotes = (aerialDocs || [])

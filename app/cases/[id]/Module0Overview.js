@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
-import { OVERVIEW_CATEGORY, RETIRED_OVERVIEW_CATEGORY, mergeOverviewData } from "@/lib/overviewRow";
+import { OVERVIEW_CATEGORY, loadSingleRow, findLatestRowId } from "@/lib/overviewRow";
 import { useModuleRows } from "@/lib/useModuleRows";
 import { currentOwnerNames } from "@/lib/currentOwner";
 import CategorizedRowsTable from "./CategorizedRowsTable";
@@ -77,48 +77,22 @@ export default function Module0Overview({ caseId, onAddressUpdated }) {
   // 불러오기가 실패했으면 빈 칸을 저장해 기존 내용을 덮거나 행을 또 만들지 않도록 저장을 막는다.
   const loadFailed = useRef(false);
 
-  // 개요 행을 모두 읽어 합친다(lib/overviewRow.js 설명 참고). 행이 여러 개면 합친 내용을 가장 최근 행에
-  // 저장하고 나머지는 지우지 않고 category만 바꿔서, 다음부터는 행 하나만 보이게 한다.
-  async function fetchOverviewRows() {
-    return supabase
-      .from("module_rows")
-      .select("id, row_data, updated_at")
-      .eq("case_id", caseId)
-      .eq("module_number", 0)
-      .contains("row_data", { category: OVERVIEW_CATEGORY })
-      .order("updated_at", { ascending: true, nullsFirst: true });
-  }
+  // 개요 행을 모두 읽어 합친다. 여러 개면 하나로 정리된다(lib/overviewRow.js 설명 참고).
+  const rowKey = { caseId, moduleNumber: 0, category: OVERVIEW_CATEGORY };
 
   useEffect(() => {
     async function load() {
-      const { data, error: loadError } = await fetchOverviewRows();
+      const { rowId: id, data, error: loadError } = await loadSingleRow(supabase, rowKey);
       if (loadError) {
         loadFailed.current = true;
         setError(`1장 개요를 불러오지 못했어요: ${loadError.message} — 새로고침해 주세요. (빈 칸에 다시 쓰면 저장되지 않아요)`);
         setLoading(false);
         return;
       }
-      const rows = data || [];
-      if (rows.length) {
-        const merged = mergeOverviewData(rows.map((r) => r.row_data));
-        const keep = rows[rows.length - 1];
-        rowIdRef.current = keep.id;
-        setRowId(keep.id);
-        setForm((f) => ({ ...f, ...merged }));
-        if (rows.length > 1) {
-          const { error: mergeError } = await supabase
-            .from("module_rows")
-            .update({ row_data: merged, updated_at: new Date().toISOString() })
-            .eq("id", keep.id);
-          if (!mergeError) {
-            for (const r of rows.slice(0, -1)) {
-              await supabase
-                .from("module_rows")
-                .update({ row_data: { ...r.row_data, category: RETIRED_OVERVIEW_CATEGORY } })
-                .eq("id", r.id);
-            }
-          }
-        }
+      if (id) {
+        rowIdRef.current = id;
+        setRowId(id);
+        setForm((f) => ({ ...f, ...data }));
       }
       setLoading(false);
     }
@@ -153,9 +127,7 @@ export default function Module0Overview({ caseId, onAddressUpdated }) {
 
     if (!rowIdRef.current) {
       // 같은 안건을 다른 탭에서 먼저 저장했으면 그 행을 쓴다(새 행을 또 만들지 않게).
-      const { data: existing } = await fetchOverviewRows();
-      const latest = existing?.[existing.length - 1];
-      if (latest) rowIdRef.current = latest.id;
+      rowIdRef.current = await findLatestRowId(supabase, rowKey);
     }
 
     if (rowIdRef.current) {
@@ -353,7 +325,7 @@ export default function Module0Overview({ caseId, onAddressUpdated }) {
         </div>
       )}
       {error && (
-        <div role="alert" style={{ fontSize: 14, color: "var(--color-badge-red-text, #c0392b)", marginTop: 10 }}>
+        <div role="alert" style={{ fontSize: 14, color: "var(--color-badge-red-text)", marginTop: 10 }}>
           {error}
         </div>
       )}

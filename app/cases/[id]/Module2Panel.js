@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { supabase } from "@/lib/supabaseClient";
+import { loadSingleRow } from "@/lib/overviewRow";
 import { SUBSTANCE_GROUPS } from "@/lib/substances";
 import { CONCERN_STANDARDS, parseRegionGrade } from "@/lib/soilStandards";
 import ImageGallery from "./ImageGallery";
@@ -107,14 +108,10 @@ export default function Module2Panel({ caseInfo, onCoordsUpdated }) {
   // "반경 내 데이터 검색" 결과가 그대로 남아있도록 복원함
   useEffect(() => {
     if (!caseInfo?.id) return;
-    supabase
-      .from("module_rows")
-      .select("*")
-      .eq("case_id", caseInfo.id)
-      .eq("module_number", 2)
-      .contains("row_data", { category: "settings" })
-      .maybeSingle()
-      .then(({ data }) => {
+    // 행이 겹쳐 여러 개여도 빈 값이 되지 않게 합쳐서 읽는다(lib/overviewRow.js)
+    loadSingleRow(supabase, { caseId: caseInfo.id, moduleNumber: 2, category: "settings" })
+      .then(({ rowId, data: rowData }) => {
+        const data = rowId ? { id: rowId, row_data: rowData } : null;
         if (data) {
           setSettingsRowId(data.id);
           if (Array.isArray(data.row_data.selected)) {
