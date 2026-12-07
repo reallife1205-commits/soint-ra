@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { ownerPeriodText, occupantPeriodText } from "@/lib/currentOwner";
+import { mergeOverviewData } from "@/lib/overviewRow";
 
 export const maxDuration = 60;
 export const dynamic = "force-dynamic";
@@ -119,7 +120,7 @@ export async function POST(req) {
       { data: sitePlanDocs },
     ] = await Promise.all([
       supabaseAdmin.from("cases").select("*").eq("id", caseId).single(),
-      supabaseAdmin.from("module_rows").select("row_data").eq("case_id", caseId).eq("module_number", 0),
+      supabaseAdmin.from("module_rows").select("row_data").eq("case_id", caseId).eq("module_number", 0).order("updated_at", { ascending: true, nullsFirst: true }),
       supabaseAdmin.from("module_rows").select("row_data").eq("case_id", caseId).eq("module_number", 1),
       supabaseAdmin.from("module_rows").select("row_data").eq("case_id", caseId).eq("module_number", 3),
       supabaseAdmin.from("module_rows").select("row_data").eq("case_id", caseId).eq("module_number", 5),
@@ -139,7 +140,7 @@ export async function POST(req) {
 
     const m0 = (m0Rows || []).map((r) => r.row_data);
     const m3 = (m3Rows || []).map((r) => r.row_data);
-    const overview = m0.find((d) => d.category === "overview") || {};
+    const overview = mergeOverviewData(m0); // 개요 행이 여러 개여도 합쳐서 (lib/overviewRow.js)
     const contamination = (m1Rows || []).map((r) => r.row_data).filter((d) => d.contaminant);
     const ownership = m3.filter((d) => d.category === "ownership");
     const lease = m3.filter((d) => d.category === "lease");

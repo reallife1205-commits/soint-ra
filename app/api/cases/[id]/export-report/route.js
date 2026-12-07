@@ -5,6 +5,7 @@ import { buildReportHwpx } from "@/lib/hwpxReportBuilder";
 import { currentOwnerNames, isEmptyLeaseRow } from "@/lib/currentOwner";
 import { MAX_FIELD_PHOTOS, fieldPhotoCaption, sortFieldPhotos } from "@/lib/fieldPhotos";
 import { yearFromFileName } from "@/lib/photoYear";
+import { mergeOverviewData } from "@/lib/overviewRow";
 import {
   SITE_CONTAMINATION_CATEGORY,
   defaultSources,
@@ -159,7 +160,7 @@ async function fetchCaseData(caseId) {
     { data: scientificRows },
   ] = await Promise.all([
     supabaseAdmin.from("cases").select("*").eq("id", caseId).single(),
-    supabaseAdmin.from("module_rows").select("row_data").eq("case_id", caseId).eq("module_number", 0),
+    supabaseAdmin.from("module_rows").select("row_data").eq("case_id", caseId).eq("module_number", 0).order("updated_at", { ascending: true, nullsFirst: true }),
     supabaseAdmin.from("module_rows").select("row_data").eq("case_id", caseId).eq("module_number", 1).order("row_order", { ascending: true }), // 2.1 본문의 물질 순서를 표와 같게
     supabaseAdmin.from("module_rows").select("row_data").eq("case_id", caseId).eq("module_number", 2),
     supabaseAdmin.from("module_rows").select("row_data").eq("case_id", caseId).eq("module_number", 3).order("row_order", { ascending: true }),
@@ -181,7 +182,7 @@ async function fetchCaseData(caseId) {
     typeof module2Settings?.radius === "number" ? module2Settings.radius : DEFAULT_RADIUS_KM;
   const selectedSubstances = module2Settings ? module2Settings.selected || [] : null;
 
-  const overviewData = m0.find((d) => d.category === "overview") || {};
+  const overviewData = mergeOverviewData(m0); // 개요 행이 여러 개여도 합쳐서 (lib/overviewRow.js)
   // 2.1 본문: 저장된 게 없거나 내용이 비어 있으면 표 내용으로 초안을 만들어 넣는다(화면의 "초안 만들기"와 같은 규칙).
   const siteStatusSaved = m0.find((d) => d.category === SITE_CONTAMINATION_CATEGORY);
   const siteSources = siteStatusSaved ? siteStatusSaved.sources || [] : defaultSources(overviewData);
