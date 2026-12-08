@@ -105,12 +105,21 @@ function autoDepthRange(s) {
 }
 
 // 합계 행 깊이 칸 — 비워두면 자동계산 값이 흐리게 보이고, 쓰면 그 값이 우선한다.
+// 흐린 자동계산 값은 placeholder라 커서를 넣어 고칠 수가 없어서 "입력이 안 된다"로 보였다 —
+// 칸을 누르면 자동계산 값을 실제 글자로 채워서 바로 고칠 수 있게 하고, 안 고치고 벗어나면
+// 다시 비워서(자동계산 유지) 저장되지 않게 한다.
 function DepthRangeInput({ value, auto, onChange, onBlur, bold }) {
   return (
     <input
       value={value || ""}
       onChange={(e) => onChange(e.target.value)}
-      onBlur={onBlur}
+      onFocus={(e) => {
+        if (!value && auto) onChange(auto);
+      }}
+      onBlur={(e) => {
+        const v = e.target.value.trim();
+        onBlur(v === auto ? "" : v);
+      }}
       placeholder={auto || "직접 입력"}
       title="비워두면 시작·끝 깊이로 자동계산돼요. 직접 쓰면 그 값이 표와 보고서에 들어가요."
       style={{
@@ -154,8 +163,16 @@ export default function Module1Table({ caseId, caseInfo }) {
     }));
   }
 
-  function handleBlurSave(row, key) {
+  // override: 칸이 저장할 값을 직접 넘길 때(깊이 합계 칸). ""이면 그 항목을 지워 자동계산으로 돌린다.
+  function handleBlurSave(row, key, override) {
     let newData = localValues[row.id] || row.row_data;
+    if (override !== undefined) {
+      newData = { ...newData };
+      if (override === "") delete newData[key];
+      else newData[key] = override;
+      const saved = newData;
+      setLocalValues((prev) => ({ ...prev, [row.id]: saved }));
+    }
     // 숫자 칸은 칸을 벗어날 때 천 단위 쉼표를 넣어서 화면·저장값 모두 "9,836" 형태로 맞춘다.
     if (COMMA_KEYS.includes(key) && newData[key]) {
       const formatted = addThousandsCommas(newData[key]);
@@ -422,7 +439,7 @@ export default function Module1Table({ caseId, caseInfo }) {
                           value={firstRowData.depth_range_total}
                           auto={autoDepthRange(s)}
                           onChange={(v) => handleLocalChange(firstRow.id, "depth_range_total", v)}
-                          onBlur={() => handleBlurSave(firstRow, "depth_range_total")}
+                          onBlur={(v) => handleBlurSave(firstRow, "depth_range_total", v)}
                         />
                       </td>
                       <td style={{ padding: "6px 6px", textAlign: "center", border: CELL_BORDER }}>
@@ -489,7 +506,7 @@ export default function Module1Table({ caseId, caseInfo }) {
                           value={dgFirst.data.overall_depth_range}
                           auto={autoDepthRange(ds)}
                           onChange={(v) => handleLocalChange(dgFirst.row.id, "overall_depth_range", v)}
-                          onBlur={() => handleBlurSave(dgFirst.row, "overall_depth_range")}
+                          onBlur={(v) => handleBlurSave(dgFirst.row, "overall_depth_range", v)}
                         />
                       </td>
                       <td style={{ padding: "6px 6px", textAlign: "center", border: CELL_BORDER }}>
@@ -520,7 +537,7 @@ export default function Module1Table({ caseId, caseInfo }) {
                         value={(localValues[rows[0].id] || rows[0].row_data).grand_depth_range}
                         auto={autoDepthRange(grandTotal)}
                         onChange={(v) => handleLocalChange(rows[0].id, "grand_depth_range", v)}
-                        onBlur={() => handleBlurSave(rows[0], "grand_depth_range")}
+                        onBlur={(v) => handleBlurSave(rows[0], "grand_depth_range", v)}
                         bold
                       />
                     </td>
@@ -566,7 +583,7 @@ export default function Module1Table({ caseId, caseInfo }) {
         1) 오염면적(m²): 각 심도별 중첩부분을 감안한 넓이로, 물질별 합계 칸에 직접 입력　2) 오염량(m³): 심도별 오염량의 합
       </div>
       <div style={{ fontSize: 13, color: "var(--color-text-muted)", marginTop: 4 }}>
-        합계·종합 행의 깊이(m)는 비워두면 시작·끝 깊이로 자동계산되고(흐린 글씨), 직접 쓰면 그 값이 보고서에 들어가요.
+        합계·종합 행의 깊이(m)는 비워두면 시작·끝 깊이로 자동계산되고(흐린 글씨), 칸을 누르면 그 값이 채워져서 바로 고칠 수 있어요. 고친 값이 보고서에 들어가요.
       </div>
     </div>
   );
