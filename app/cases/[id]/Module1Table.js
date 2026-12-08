@@ -87,6 +87,34 @@ function summarizeGroup(items) {
   return { concern, action, area, volume, maxConc, minStart, maxEnd };
 }
 
+// 합계 행의 깊이 범위: 담당자가 직접 쓴 값이 있으면 그 값, 없으면 시작·끝 깊이로 자동계산한 값.
+function autoDepthRange(s) {
+  return s.minStart !== null && s.maxEnd !== null ? `${s.minStart}-${s.maxEnd}` : "";
+}
+
+// 합계 행 깊이 칸 — 비워두면 자동계산 값이 흐리게 보이고, 쓰면 그 값이 우선한다.
+function DepthRangeInput({ value, auto, onChange, onBlur, bold }) {
+  return (
+    <input
+      value={value || ""}
+      onChange={(e) => onChange(e.target.value)}
+      onBlur={onBlur}
+      placeholder={auto || "직접 입력"}
+      title="비워두면 시작·끝 깊이로 자동계산돼요. 직접 쓰면 그 값이 표와 보고서에 들어가요."
+      style={{
+        width: "100%",
+        border: "none",
+        textAlign: "center",
+        background: "var(--color-badge-blue-bg)",
+        padding: "6px 4px",
+        borderRadius: 4,
+        fontSize: 15,
+        fontWeight: bold ? 700 : 600,
+      }}
+    />
+  );
+}
+
 export default function Module1Table({ caseId, caseInfo }) {
   const { rows, loading, addRow, updateRow, deleteRow } = useModuleRows(caseId, 1);
   const zone = parseRegionGrade(caseInfo?.region_grade);
@@ -147,7 +175,7 @@ export default function Module1Table({ caseId, caseInfo }) {
       depthGroupIndex[label] = depthGroups.length;
       depthGroups.push({ label, items: [] });
     }
-    depthGroups[depthGroupIndex[label]].items.push({ data: d });
+    depthGroups[depthGroupIndex[label]].items.push({ row, data: d });
   });
 
   return (
@@ -364,10 +392,13 @@ export default function Module1Table({ caseId, caseInfo }) {
                       <td style={{ padding: "6px 6px", textAlign: "center", border: CELL_BORDER }}>
                         합계
                       </td>
-                      <td colSpan={2} style={{ padding: "6px 6px", textAlign: "center", border: CELL_BORDER }}>
-                        {s.minStart !== null && s.maxEnd !== null
-                          ? `${s.minStart}-${s.maxEnd}`
-                          : "-"}
+                      <td colSpan={2} style={{ padding: "2px 6px", border: CELL_BORDER }}>
+                        <DepthRangeInput
+                          value={firstRowData.depth_range_total}
+                          auto={autoDepthRange(s)}
+                          onChange={(v) => handleLocalChange(firstRow.id, "depth_range_total", v)}
+                          onBlur={() => handleBlurSave(firstRow, "depth_range_total")}
+                        />
                       </td>
                       <td style={{ padding: "6px 6px", textAlign: "center", border: CELL_BORDER }}>
                         {formatSum(s.concern)}
@@ -408,6 +439,8 @@ export default function Module1Table({ caseId, caseInfo }) {
                 })}
                 {groups.length > 1 && depthGroups.map((dg, i) => {
                   const ds = summarizeGroup(dg.items);
+                  // 종합 심도별 깊이 직접 입력값은 그 심도의 첫 행에 저장한다.
+                  const dgFirst = dg.items[0];
                   return (
                     <tr key={`overall-${dg.label}-${i}`} style={{ fontWeight: 600 }}>
                       {i === 0 && (
@@ -426,10 +459,13 @@ export default function Module1Table({ caseId, caseInfo }) {
                       <td style={{ padding: "6px 6px", textAlign: "center", border: CELL_BORDER }}>
                         {dg.label || "-"}
                       </td>
-                      <td colSpan={2} style={{ padding: "6px 6px", textAlign: "center", border: CELL_BORDER }}>
-                        {ds.minStart !== null && ds.maxEnd !== null
-                          ? `${ds.minStart}-${ds.maxEnd}`
-                          : "-"}
+                      <td colSpan={2} style={{ padding: "2px 6px", border: CELL_BORDER }}>
+                        <DepthRangeInput
+                          value={dgFirst.data.overall_depth_range}
+                          auto={autoDepthRange(ds)}
+                          onChange={(v) => handleLocalChange(dgFirst.row.id, "overall_depth_range", v)}
+                          onBlur={() => handleBlurSave(dgFirst.row, "overall_depth_range")}
+                        />
                       </td>
                       <td style={{ padding: "6px 6px", textAlign: "center", border: CELL_BORDER }}>
                         {formatSum(ds.concern)}
@@ -453,10 +489,15 @@ export default function Module1Table({ caseId, caseInfo }) {
                     <td style={{ padding: "8px 6px", textAlign: "center", border: CELL_BORDER }}>
                       합계
                     </td>
-                    <td colSpan={2} style={{ padding: "8px 6px", textAlign: "center", border: CELL_BORDER }}>
-                      {grandTotal.minStart !== null && grandTotal.maxEnd !== null
-                        ? `${grandTotal.minStart}-${grandTotal.maxEnd}`
-                        : "-"}
+                    <td colSpan={2} style={{ padding: "2px 6px", border: CELL_BORDER }}>
+                      {/* 전체 합계 깊이 직접 입력값은 표의 맨 첫 행에 저장한다. */}
+                      <DepthRangeInput
+                        value={(localValues[rows[0].id] || rows[0].row_data).grand_depth_range}
+                        auto={autoDepthRange(grandTotal)}
+                        onChange={(v) => handleLocalChange(rows[0].id, "grand_depth_range", v)}
+                        onBlur={() => handleBlurSave(rows[0], "grand_depth_range")}
+                        bold
+                      />
                     </td>
                     <td style={{ padding: "8px 6px", textAlign: "center", border: CELL_BORDER }}>
                       {formatSum(grandTotal.concern)}
@@ -498,6 +539,9 @@ export default function Module1Table({ caseId, caseInfo }) {
       </div>
       <div style={{ fontSize: 13, color: "var(--color-text-muted)", marginTop: 6 }}>
         1) 오염면적(m²): 각 심도별 중첩부분을 감안한 넓이로, 물질별 합계 칸에 직접 입력　2) 오염량(m³): 심도별 오염량의 합
+      </div>
+      <div style={{ fontSize: 13, color: "var(--color-text-muted)", marginTop: 4 }}>
+        합계·종합 행의 깊이(m)는 비워두면 시작·끝 깊이로 자동계산되고(흐린 글씨), 직접 쓰면 그 값이 보고서에 들어가요.
       </div>
     </div>
   );
