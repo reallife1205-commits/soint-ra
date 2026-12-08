@@ -39,6 +39,18 @@ function toNum(v) {
   return isNaN(n) ? 0 : n;
 }
 
+// 천 단위 쉼표를 자동으로 넣는 칸(최고농도·오염면적·오염량·물질별 면적 합계).
+const COMMA_KEYS = ["max_concentration", "area", "volume", "area_total"];
+
+// "9836" → "9,836", "12345.67" → "12,345.67". 소수점 아래는 쓴 그대로 두고(반올림 안 함),
+// 숫자가 아닌 값("-", "불검출" 등)은 손대지 않는다.
+function addThousandsCommas(v) {
+  const raw = String(v ?? "").trim().replace(/,/g, "");
+  const m = raw.match(/^(-?)(\d+)(\.\d*)?$/);
+  if (!m) return v;
+  return m[1] + m[2].replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (m[3] || "");
+}
+
 function formatSum(n) {
   return Number(Math.round(n * 100) / 100).toLocaleString("ko-KR", {
     maximumFractionDigits: 2,
@@ -125,7 +137,12 @@ export default function Module1Table({ caseId, caseInfo }) {
   useEffect(() => {
     const next = {};
     rows.forEach((row) => {
-      next[row.id] = { ...row.row_data };
+      // 쉼표 기능 전에 저장된 숫자("9836")도 화면에는 쉼표를 넣어 보여준다.
+      const d = { ...row.row_data };
+      COMMA_KEYS.forEach((k) => {
+        if (d[k]) d[k] = addThousandsCommas(d[k]);
+      });
+      next[row.id] = d;
     });
     setLocalValues(next);
   }, [rows]);
@@ -138,7 +155,15 @@ export default function Module1Table({ caseId, caseInfo }) {
   }
 
   function handleBlurSave(row, key) {
-    const newData = localValues[row.id] || row.row_data;
+    let newData = localValues[row.id] || row.row_data;
+    // 숫자 칸은 칸을 벗어날 때 천 단위 쉼표를 넣어서 화면·저장값 모두 "9,836" 형태로 맞춘다.
+    if (COMMA_KEYS.includes(key) && newData[key]) {
+      const formatted = addThousandsCommas(newData[key]);
+      if (formatted !== newData[key]) {
+        newData = { ...newData, [key]: formatted };
+        setLocalValues((prev) => ({ ...prev, [row.id]: newData }));
+      }
+    }
     if (JSON.stringify(newData) !== JSON.stringify(row.row_data)) {
       updateRow(row.id, newData);
     }
