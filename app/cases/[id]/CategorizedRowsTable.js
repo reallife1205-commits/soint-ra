@@ -83,7 +83,7 @@ export default function CategorizedRowsTable({ caseId, moduleNumber, category, f
                   key={f.key}
                   style={{
                     width: f.width,
-                    textAlign: "left",
+                    textAlign: "center",
                     padding: "10px 8px",
                     borderBottom: "1px solid var(--color-border)",
                     fontWeight: 600,
