@@ -17,12 +17,13 @@ import { isEmptyLeaseRow, ownerPeriodText, occupantPeriodText } from "@/lib/curr
 const OWNERSHIP_FIELDS = [
   // 업종은 너비를 안 줘서 남는 폭을 전부 가져가게 한다(업종 설명이 가장 길다)
   // 보고서 [표 4]와 같은 순서로 기간을 이름 앞에 둔다
-  { key: "owner_period", label: "소유 기간", width: "13%", fallback: ownerPeriodText },
-  { key: "owner_name", label: "소유자", width: "15%" },
-  { key: "occupant_period", label: "점유 기간", width: "13%", fallback: occupantPeriodText },
-  { key: "occupant_name", label: "점유자", width: "15%" },
+  // 기간 칸은 "1972.11.23~2008.02.18"이 잘리지 않을 만큼 넓게, 이름·비고 칸은 그만큼 줄인다
+  { key: "owner_period", label: "소유 기간", width: "21%", fallback: ownerPeriodText },
+  { key: "owner_name", label: "소유자", width: "13%" },
+  { key: "occupant_period", label: "점유 기간", width: "21%", fallback: occupantPeriodText },
+  { key: "occupant_name", label: "점유자", width: "13%" },
   { key: "business_type", label: "업종" },
-  { key: "note", label: "비고", width: "13%" },
+  { key: "note", label: "비고", width: "8%" },
 ];
 
 const COST_CAPACITY_FIELDS = [
