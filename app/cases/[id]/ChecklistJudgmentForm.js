@@ -16,6 +16,11 @@ export default function ChecklistJudgmentForm({
   summaryRows = 4,
   headingBold = false,
   draftEndpoint,
+  // exampleText: 그대로 써도 되는 일반 문장일 때만 준다(다른 사건 사실이 담긴 예시는 주지 말 것).
+  // 글 칸이 비어 있으면 "예시 문구 넣기" 버튼이 보이고, 누르면 이 문장이 칸에 들어간다.
+  // exampleRadio: 주면 라디오가 그 값일 때만 버튼을 보인다(예: 약정 "없음"일 때만 "확인되지 않음" 문장).
+  exampleText,
+  exampleRadio,
 }) {
   const [rowId, setRowId] = useState(null);
   const [checked, setChecked] = useState({});
@@ -213,11 +218,26 @@ export default function ChecklistJudgmentForm({
 
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
         <label style={{ fontSize: 14, color: "var(--color-text-muted)" }}>{summaryLabel}</label>
+        <div style={{ display: "flex", gap: 8 }}>
+        {exampleText && !summary.trim() && (!exampleRadio || radioValue === exampleRadio) && (
+          <button
+            type="button"
+            className="btn-secondary"
+            title={exampleText}
+            onClick={() => {
+              setSummary(exampleText);
+              save({ summary: exampleText });
+            }}
+          >
+            예시 문구 넣기
+          </button>
+        )}
         {draftEndpoint && (
           <button type="button" className="btn-secondary" onClick={writeDraft} disabled={drafting}>
             {drafting ? "작성 중..." : "✨ AI 초안 작성"}
           </button>
         )}
+        </div>
       </div>
       {draftError && (
         <div style={{ fontSize: 14, color: "var(--color-badge-red-text)", marginTop: 4 }}>{draftError}</div>

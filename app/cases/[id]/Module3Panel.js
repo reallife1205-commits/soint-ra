@@ -259,6 +259,7 @@ export function SoilAssessmentSection({ caseId }) {
       checklistOptions={[{ key: "assessment_report", label: "토양환경평가보고서" }]}
       summaryLabel="토양환경평가 실시, 그 밖의 토양오염 방지를 위한 주의의 정도"
       summaryPlaceholder="예: 토양환경평가 실시 여부 확인되지 않음"
+      exampleText="토양환경평가 실시 여부 확인되지 않음"
     />
   );
 }
@@ -347,6 +348,8 @@ export function AgreementSection({ caseId }) {
       radioField={{ key: "agreement_exists", label: "복수의 정화책임자 간 약정 유무", options: ["있음", "없음"] }}
       summaryLabel="정화책임자 간의 약정 내용"
       summaryPlaceholder="예: 복수의 정화책임자 간 비용분담에 관한 약정 또는 합의 여부는 확인되지 않음"
+      exampleText="복수의 정화책임자 간 비용분담에 관한 약정 또는 합의 여부는 확인되지 않음"
+      exampleRadio="없음"
     />
   );
 }
@@ -372,6 +375,7 @@ export function ManagementHistorySection({ caseId }) {
       ]}
       summaryLabel="토양오염물질의 관리 이력"
       summaryPlaceholder="예: 부지 내 시설에서 아연 및 TPH를 취급한 기록이 확인되지 않음"
+      exampleText="부지 내 시설에서 아연 및 TPH를 취급한 기록이 확인되지 않음"
     />
   );
 }
