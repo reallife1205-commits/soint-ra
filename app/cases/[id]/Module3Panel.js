@@ -26,6 +26,20 @@ const OWNERSHIP_FIELDS = [
   { key: "note", label: "비고", width: "8%" },
 ];
 
+// 소유자가 직접 쓴 경우가 많아 점유자·점유 기간을 소유자 값으로 한 번에 채운다(복사, 이후 따로 고칠 수 있음).
+// 빈칸을 "같음"으로 자동 처리하지 않는 건 빈칸에 "모름"도 섞여 있어서다 — 담당자가 눌러야 채워진다.
+const OWNERSHIP_COPY_FILL = {
+  at: "occupant_name",
+  pairs: [
+    ["owner_name", "occupant_name"],
+    ["owner_period", "occupant_period"],
+  ],
+  label: "소유자와 같음",
+  title: "소유자와 소유 기간을 점유자·점유 기간 칸에 복사해요",
+  bulkLabel: "빈 점유 칸을 모두 소유자와 같게",
+  bulkHint: "다른 업체가 점유한 줄은 채운 뒤 그 칸만 고치면 돼요.",
+};
+
 const COST_CAPACITY_FIELDS = [
   { key: "item_type", label: "제출자료 유형" },
   { key: "amount", label: "금액(원)" },
@@ -42,6 +56,8 @@ export function OwnershipLeaseSection({ caseId }) {
   const [subTab, setSubTab] = useState("ownership");
   // 예전 임대차 행을 옮긴 뒤 표를 다시 불러오도록(표와 옮기기 칸이 행을 각자 불러온다)
   const [tableVersion, setTableVersion] = useState(0);
+  // 표에서 "소유자와 같음"으로 채우면 옮기기 칸이 예전 행을 들고 있지 않게 다시 불러온다
+  const [fixVersion, setFixVersion] = useState(0);
 
   return (
     <div>
@@ -113,13 +129,15 @@ export function OwnershipLeaseSection({ caseId }) {
             </ul>
           </div>
           <LegacyLeaseRows caseId={caseId} onMoved={() => setTableVersion((v) => v + 1)} />
-          <OwnerToOccupant key={`fix-${tableVersion}`} caseId={caseId} onMoved={() => setTableVersion((v) => v + 1)} />
+          <OwnerToOccupant key={`fix-${tableVersion}-${fixVersion}`} caseId={caseId} onMoved={() => setTableVersion((v) => v + 1)} />
           <CategorizedRowsTable
             key={tableVersion}
             caseId={caseId}
             moduleNumber={3}
             category="ownership"
             fields={OWNERSHIP_FIELDS}
+            copyFill={OWNERSHIP_COPY_FILL}
+            onRowsChanged={() => setFixVersion((v) => v + 1)}
             emptyText="소유·점유 이력 없음 — 아래 버튼으로 추가하세요"
           />
         </>

@@ -6,7 +6,10 @@ import { parsePastedTable, htmlTableToTsv } from "@/lib/pasteTable";
 
 // pasteImport: true면 "붙여넣기로 추가" — 다른 화면(예: 팩토리온 조회 결과)의 표를 복사해 붙이면
 // fields의 label/aliases로 칸을 맞춰 한 번에 행을 추가한다.
-export default function CategorizedRowsTable({ caseId, moduleNumber, category, fields, emptyText, pasteImport = false }) {
+// copyFill: { at, pairs: [[원본 key,대상 key], ...], label, bulkLabel } — 대상 칸(at)이 비어 있고 원본이 있으면
+// 그 칸 안에 버튼을 보여 주고, 누르면 원본 값을 대상 칸에 한 번 복사한다(3.1 "소유자와 같음").
+// 복사한 뒤에는 그냥 글자라 따로 고칠 수 있다. 표 위 bulkLabel 버튼은 빈 행 전부에 같은 일을 한다.
+export default function CategorizedRowsTable({ caseId, moduleNumber, category, fields, emptyText, pasteImport = false, copyFill = null, onRowsChanged }) {
   const { rows: allRows, loading, addRow, addRows, updateRow, deleteRow } = useModuleRows(
     caseId,
     moduleNumber
@@ -55,18 +58,75 @@ export default function CategorizedRowsTable({ caseId, moduleNumber, category, f
     return f.fallback ? f.fallback(localRow) : "";
   }
 
-  function handleBlurSave(row, key) {
-    let newData = localValues[row.id] || row.row_data;
+  // fallback으로만 보이던 값을 실제 칸에 굳힌다(저장할 때 쓰는 규칙)
+  function withFallbacks(data, original) {
+    let next = data;
     fields.forEach((f) => {
-      if (f.fallback && newData[f.key] == null) newData = { ...newData, [f.key]: f.fallback(row.row_data) };
+      if (f.fallback && next[f.key] == null) next = { ...next, [f.key]: f.fallback(original) };
     });
+    return next;
+  }
+
+  function handleBlurSave(row, key) {
+    const newData = withFallbacks(localValues[row.id] || row.row_data, row.row_data);
     if (JSON.stringify(newData) !== JSON.stringify(row.row_data)) {
       updateRow(row.id, newData);
     }
   }
 
+  // ── copyFill (소유자와 같음) ──
+  const [copying, setCopying] = useState(false);
+  const [copyMessage, setCopyMessage] = useState("");
+  const fieldByKey = Object.fromEntries(fields.map((f) => [f.key, f]));
+  const valueOf = (localRow, key) => String(displayValue(localRow, fieldByKey[key] || { key }) || "").trim();
+  function canCopy(localRow) {
+    if (!copyFill) return false;
+    const atPair = copyFill.pairs.find(([, to]) => to === copyFill.at);
+    return !valueOf(localRow, copyFill.at) && !!atPair && !!valueOf(localRow, atPair[0]);
+  }
+  // 대상 칸이 이미 채워져 있으면(예: 점유 기간만 먼저 적은 경우) 그 칸은 덮어쓰지 않는다
+  function copiedData(row) {
+    const localRow = localValues[row.id] || row.row_data;
+    let next = withFallbacks(localRow, row.row_data);
+    copyFill.pairs.forEach(([from, to]) => {
+      if (!valueOf(next, to) && valueOf(next, from)) next = { ...next, [to]: valueOf(next, from) };
+    });
+    return next;
+  }
+  async function copyOne(row) {
+    setCopyMessage("");
+    const { error } = await updateRow(row.id, copiedData(row));
+    if (error) setCopyMessage(`복사하지 못했어요: ${error.message}`);
+    onRowsChanged?.();
+  }
+  const copyTargets = copyFill ? rows.filter((r) => canCopy(localValues[r.id] || r.row_data)) : [];
+  async function copyAll() {
+    setCopying(true);
+    setCopyMessage("");
+    for (const row of copyTargets) {
+      const { error } = await updateRow(row.id, copiedData(row));
+      if (error) {
+        setCopyMessage(`복사하지 못했어요: ${error.message}`);
+        break;
+      }
+    }
+    setCopying(false);
+    onRowsChanged?.();
+  }
+
   return (
     <div>
+      {copyFill && copyTargets.length > 0 && (
+        <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 10, fontSize: 14 }}>
+          <button className="btn-secondary" onClick={copyAll} disabled={copying}>
+            {copying ? "채우는 중..." : `${copyFill.bulkLabel} (${copyTargets.length}행)`}
+          </button>
+          {copyFill.bulkHint && <span style={{ color: "var(--color-text-muted)" }}>{copyFill.bulkHint}</span>}
+        </div>
+      )}
+      {copyMessage && (
+        <div style={{ fontSize: 14, color: "var(--color-badge-red-text)", marginBottom: 8 }}>{copyMessage}</div>
+      )}
       <div style={{ overflowX: "auto" }}>
         <table
           style={{
@@ -115,7 +175,29 @@ export default function CategorizedRowsTable({ caseId, moduleNumber, category, f
                 return (
                   <tr key={row.id} style={{ borderBottom: "1px solid var(--color-border)" }}>
                     {fields.map((f) => (
-                      <td key={f.key} style={{ padding: "4px 6px" }}>
+                      <td key={f.key} style={{ padding: "4px 6px", position: "relative" }}>
+                        {copyFill && copyFill.at === f.key && canCopy(localRow) && (
+                          <button
+                            onClick={() => copyOne(row)}
+                            title={copyFill.title || copyFill.label}
+                            style={{
+                              position: "absolute",
+                              right: 6,
+                              top: "50%",
+                              transform: "translateY(-50%)",
+                              border: "1px solid var(--color-border)",
+                              borderRadius: 6,
+                              background: "white",
+                              color: "var(--color-text-muted)",
+                              fontSize: 12,
+                              padding: "2px 6px",
+                              cursor: "pointer",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {copyFill.label}
+                          </button>
+                        )}
                         {f.type === "date" ? (
                           <input
                             type="date"
