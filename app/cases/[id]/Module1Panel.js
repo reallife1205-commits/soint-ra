@@ -59,7 +59,7 @@ export default function Module1Panel({ caseId, caseInfo }) {
         </>
       )}
       {tab === "sample_points" && (
-        <ImageGallery caseId={caseId} category="sample_points" title="시료채취지점 사진" />
+        <ImageGallery caseId={caseId} category="sample_points" title="시료채취지점 사진 (오염분포도가 없을 때 보고서 그림으로 대신 들어가요)" />
       )}
       {tab === "pollution_map" && (
         <ImageGallery caseId={caseId} category="pollution_map" title="오염분포도 이미지" />
